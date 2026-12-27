@@ -1,0 +1,20 @@
+name: Tests
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      # The versions of python_engine/pyproject.toml, with PyTorch for the processor only
+      - run: pip install numpy==2.2.6 pandas==2.3.3 matplotlib==3.10.8 pyarrow
+      - run: pip install torch==2.9.1 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m unittest discover -s tests -v
