@@ -5,6 +5,7 @@ the higher-level `main` function. Only comments/docstrings were adjusted
 for clarity; no behavior changes were made.
 """
 
+import copy
 import os
 from typing import List, Any, Type
 from dataclasses import dataclass, field, asdict
@@ -347,7 +348,8 @@ def train_model(
         if early_stop:
             if avg_val_loss < best_val_loss:
                 best_val_loss = avg_val_loss
-                best_model_state = model.state_dict().copy()
+                # A shallow copy would follow the weights as they are trained further.
+                best_model_state = copy.deepcopy(model.state_dict())
                 logger.info(f"Best model updated at Epoch {epoch}")
 
             stopper(avg_val_loss)

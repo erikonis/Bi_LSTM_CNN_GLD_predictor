@@ -7,7 +7,7 @@ from src.python_engine.training.models import name_to_class, ModelNames
 import argparse
 
 """E.g. Usage:
-uv run -m src.gui_backend.train_interface --model predictor_bilstmCNN --name predictor_bilstmCNN_GLD --ticker GLD --epochs 50 --lr 0.001 --hidden 64 --auto_feat --early_stop --batch 64 --dropout 0.3 --feat_threshold 0.01 --data_split expand --targets CLOSE_NORM --not_considered_feat SMA_20_NORM ATR_NORM MACD_SIG_NORM --info "BilstmCNN model for GLD  with auto feature selection"
+uv run -m src.gui_backend.train_interface --model predictor_bilstmCNN --name predictor_bilstmCNN_GLD --ticker GLD --epochs 50 --lr 0.001 --hidden 64 --auto_feat --early_stop --batch 64 --dropout 0.3 --feat_threshold 0.01 --data_split expand --targets Target_Close_Norm --not_considered_feat SMA_20_NORM ATR_NORM MACD_SIG_NORM --info "BilstmCNN model for GLD  with auto feature selection"
 """
 
 if __name__ == "__main__":
@@ -50,14 +50,15 @@ if __name__ == "__main__":
     parser.add_argument("--hidden", type=int, default=64)
     parser.add_argument(
         "--targets",
-        type=list,
+        type=str,
         nargs="+",
-        default=[ColNames.CLOSE_NORM],
+        # The return of the next day. CLOSE_NORM is the return of today, which is an input.
+        default=[ColNames.TARGET_C_NORM],
         help=f"Either of the following: {ColNames.TARGET_COLS_NORM}, {ColNames.TARGET_COLS}",
     )
     parser.add_argument(
         "--not_considered_feat",
-        type=list,
+        type=str,
         nargs="+",
         default=[
             ColNames.SMA_20_NORM,

@@ -5,7 +5,9 @@ This project is a sophisticated financial time-series forecasting system specifi
 
 The system uses an **Early Fusion** approach, combining market technical indicators with sentiment data to provide a holistic view of price movements.
 
-The obtained model is capable of successfully predicting next-day closing price for test years 2021-2022, but fails further due to the skyrocketing prices in the recent years. A whitepaper is also provided, describing technical details of the project (`project_report.pdf`).
+The report (`project_report.pdf`) describes the technical details of the project. It was submitted in January 2026, and the tag `submitted` marks the state of the code at that time.
+
+A follow-up of December 2026 in [`follow_up/`](follow_up/README.md) compares the network with simple forecasts and repeats its training with different random seeds. It shows that **the network does not predict the price of the next day better than the assumption that the price stays the same**, in any of the five test years. The simulated profit depends strongly on the random seed: for 2021, the Sharpe ratio lies between -2.37 and 1.54 in 20 repeated trainings, and the report has 1.55.
 
 ## Key Features
 *   **Hybrid Deep Learning Architecture:**
@@ -59,8 +61,8 @@ Regardless of your OS, you must have the following installed:
 We have bundled the uv package manager for Windows inside the bin/ folder to make setup automatic.
 
 1. Download/Unzip the project folder.
-2. Locate the file named launch.bat in the root folder.
-3. Double-click launch.bat.
+2. Locate the file named run.bat in the root folder.
+3. Double-click run.bat.
    * First Run: A console window will appear and download the required Python libraries. This may take 1-2 minutes depending on your connection.
    * Success: The Java GUI will open automatically once the environment is synchronized.
 
@@ -75,7 +77,7 @@ Open your terminal and run:
 
 ```bash
 # Install uv (Astral Python Manager)
-curl -LsSf [https://astral.sh/uv/install.sh](https://astral.sh/uv/install.sh) | sh
+curl -LsSf https://astral.sh/uv/install.sh | sh
 
 # Restart terminal or refresh your profile
 source $HOME/.cargo/env
@@ -115,7 +117,7 @@ Run the script:
 If the logs report ModuleNotFoundError (e.g., No module named 'dtale' or 'rich'):
 
 1. Delete the `python_engine/.venv` folder.
-2. Run the launcher (`launch.bat` or `launch.sh`) again. This forces uv to rebuild the environment from the `uv.lock` file.
+2. Run the launcher (`run.bat` or `launch.sh`) again. This forces uv to rebuild the environment from the `uv.lock` file.
 
 ### Port Conflicts
 The system uses two ports (assigned dynamically). If you see a "Port already in use" error, ensure no other instances of the app are running. You can check your Task Manager for any stray `java.exe` or `python.exe` processes.
