@@ -1,5 +1,7 @@
 # Gold Price Predictor (BSP3): A Hybrid Bi-LSTM & CNN Financial Forecasting System
 
+[Project page](https://erikonis.github.io/projects/gold-price-forecast/)
+
 ## Overview
 This project is a sophisticated financial time-series forecasting system specifically designed for Gold (GLD) price prediction. It integrates a high-performance Python-based deep learning engine with a responsive JavaFX graphical interface, demonstrating advanced Cross-Language System Integration.
 
