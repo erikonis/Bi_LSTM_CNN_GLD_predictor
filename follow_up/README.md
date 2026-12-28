@@ -46,6 +46,17 @@ The third point concerns the model that is included in `data/models/GLD`. Its me
 forecast tomorrow. The file was left as it was submitted. The values in the report come from other trainings, with
 the correct target.
 
+The forecast in the window of the application had errors of its own. They do not affect the results here or in the
+report, which use the stored dataset.
+
+1. The entered day was removed from the window, because it has no target yet. The network always saw the last stored
+   days, and every input gave the same output.
+2. The high was used as the close, the low as the high, and the close as the low.
+3. The window had 12 days instead of 30, because the indicators need more history than was loaded.
+4. The news were lost: Yahoo had changed the format of its entries, and every article was dropped without a message.
+
+The application now prepares an entered day exactly as in the training, which `tests/test_forecast.py` checks.
+
 ## Which inputs help
 
 Corrected procedure, 10 seeds each (20 for all inputs):

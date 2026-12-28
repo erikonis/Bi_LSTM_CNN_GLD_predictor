@@ -53,9 +53,9 @@ jobs:
       - shell: pwsh
         run: |
           Start-Process cmd -ArgumentList '/c', 'run.bat < nul > start.log 2>&1'
-          foreach ($i in 1..180) {
+          foreach ($i in 1..120) {
             Start-Sleep 5
-            if (Select-String -Quiet 'Python is READY' logs/java_gui.log -ErrorAction SilentlyContinue) { $ready = $true; break }
+            if (Select-String -Quiet 'Python is READY' logs/comms.log -ErrorAction SilentlyContinue) { $ready = $true; break }
           }
           Get-Content start.log -Tail 30
           if (-not $ready) { exit 1 }
