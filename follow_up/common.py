@@ -7,12 +7,13 @@ validation.
 
 from pathlib import Path
 
+import os
 import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parent.parent
 RESULTS = Path(__file__).resolve().parent / "results"
-WINDOW = 30
+WINDOW = int(os.environ.get("WINDOW", 30))
 TEST_YEARS = (2021, 2022, 2023, 2024, 2025)
 LAST_DAY = "2025-11-26"  # the last day whose target the report used
 

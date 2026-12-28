@@ -60,6 +60,17 @@ Corrected procedure, 10 seeds each (20 for all inputs):
 The differences between the groups are smaller than the spread between random seeds. Indicators and news
 sentiment do not reduce the error measurably.
 
+The length of the window, with all inputs:
+
+| Window | Error, all days | Correct direction | Seeds |
+|---|---|---|---|
+| 10 days | 0.7305 ± 0.0007 | 53.3% | 10 |
+| 20 days | 0.7334 ± 0.0018 | 52.4% | 10 |
+| 30 days, as in the report | 0.7323 ± 0.0020 | 53.2% | 20 |
+
+A shorter window does not lead to a useful forecast either. With 10 days, one of ten trainings is significantly
+better than the unchanged price. With this number of tests, one such result can occur by chance.
+
 ## Simulated trading
 
 Yearly Sharpe ratio of the strategy of the report. Mean and standard deviation of 20 seeds, and the lowest and
@@ -107,6 +118,7 @@ python repeated_runs.py corrected all 0 20
 python repeated_runs.py corrected price 0 10
 python repeated_runs.py corrected price+indicators 0 10
 python repeated_runs.py corrected price+news 0 10
+WINDOW=10 python repeated_runs.py corrected all 0 10       # also with 20
 python summary.py                               # tables, and results/summary.json
 ```
 

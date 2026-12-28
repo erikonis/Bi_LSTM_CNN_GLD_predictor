@@ -79,6 +79,7 @@ def main():
     data = Dataset(inputs)
     x, y = torch.tensor(data.x), torch.tensor(data.y)[:, None]
     saved = {}
+    suffix = "" if common.WINDOW == 30 else f"-window{common.WINDOW}"
     for seed in range(first, first + count):
         torch.manual_seed(seed)
         network = new_network(inputs)
@@ -93,7 +94,7 @@ def main():
             m = metrics(forecast, data.y[test_days])
             line.append(f"{m['mae']:.3f}/{m['direction']:.3f}/{m['sharpe']:.2f}")
         print(seed, *line, flush=True)
-    np.savez_compressed(RESULTS / f"runs-{procedure}-{groups}-{first}.npz", **saved)
+    np.savez_compressed(RESULTS / f"runs-{procedure}-{groups}{suffix}-{first}.npz", **saved)
 
 
 if __name__ == "__main__":

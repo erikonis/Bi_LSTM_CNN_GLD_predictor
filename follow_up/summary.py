@@ -16,7 +16,7 @@ REPORT = {
 def load_runs(procedure, inputs):
     """{seed: forecast of all test days} of the repeated runs."""
     parts = {}
-    for path in sorted(RESULTS.glob(f"runs-{procedure}-{inputs}-*.npz")):
+    for path in sorted(RESULTS.glob(f"runs-{procedure}-{inputs}-[0-9]*.npz")):
         for key, forecast in np.load(path).items():
             seed, year = key.split("|")
             parts.setdefault(int(seed), {})[int(year)] = forecast
@@ -37,6 +37,8 @@ def main():
         "Network, prices only": ("corrected", "price"),
         "Network, prices and indicators": ("corrected", "price+indicators"),
         "Network, prices and news": ("corrected", "price+news"),
+        "Network, window of 10 days": ("corrected", "all-window10"),
+        "Network, window of 20 days": ("corrected", "all-window20"),
     }
     for name, which in networks.items():
         runs = load_runs(*which)
