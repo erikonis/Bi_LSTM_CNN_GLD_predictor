@@ -18,6 +18,9 @@ that the price stays the same.**
 As submitted, the network is worse than the unchanged price in all 20 trainings. After the correction of an error in the
 training, it is neither better nor worse (Diebold-Mariano test).
 
+A [comparison in the browser](https://erikonis.github.io/projects/gold-price-forecast/#follow-up-forecast-of-the-range) lets
+you forecast the direction yourself, next to the range that a later network of this project expects.
+
 The simulated profit depends strongly on the random seed. For 2021, the Sharpe ratio lies between -2.37 and 1.54 in 20
 repeated trainings, and the report has 1.55.
 
