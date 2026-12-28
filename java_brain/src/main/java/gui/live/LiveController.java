@@ -251,7 +251,7 @@ public class LiveController {
         }
         double amount;
         try {
-            amount = Double.parseDouble(view.holding.getText().replaceAll("[\\s,']", ""));
+            amount = Market.amount(view.holding.getText());
         } catch (NumberFormatException e) {
             view.worth.setText("Enter an amount, for example 1000.");
             return;
