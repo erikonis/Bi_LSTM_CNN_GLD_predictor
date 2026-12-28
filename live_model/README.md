@@ -43,6 +43,28 @@ mean that the network is better. The brackets contain 95% intervals from 2,000 r
 
 All numbers are in [`results.json`](results.json).
 
+## Why the range was too narrow for gold
+
+The share of 74% (mean of the five days) is not explained by chance: its 95% interval is 67% to 79%. GLD has the lowest
+share of all 55 markets, and the funds for silver, platinum and gold mines are among the lowest seven. Most of the
+misses are above the range. After five days, 17% of the prices were above it and 11% below, as gold rose strongly in
+these two years.
+
+## Attempts to improve the range
+
+Both were judged on 2023 and 2024 only, by a rule that was set before. As neither lowered the loss, the networks and the
+range stay as they are, and the test years were not used again. The script is [`trials.py`](trials.py).
+
+| 41 training markets, 2023 and 2024 | Change of the loss | Mean distance of a market from 80% |
+|---|---|---|
+| Network | | 1.8 points |
+| Correction after each hit or miss, small steps (0.01) | +0.3% | 0.8 points |
+| Correction after each hit or miss, large steps (0.08) | +2.6% | 0.4 points |
+| Mean of network and regression | +0.1% | 1.8 points |
+
+With the correction, the range becomes wider after a price outside it and narrower after a price inside. The shares of
+the single markets then come closer to 80%, but the range is wide on the wrong days, and the loss rises.
+
 ## Repeat it
 
 The prices are loaded from Yahoo Finance and stored in `live_model/prices/`. The training takes about half an hour on
@@ -52,6 +74,7 @@ three processor cores.
 cd live_model
 ../python_engine/.venv/bin/python train.py    # writes data/models/live/networks.pt
 ../python_engine/.venv/bin/python test.py     # writes results.json
+../python_engine/.venv/bin/python trials.py   # prints the table of the attempts
 ```
 
 On Windows, Python is in `..\python_engine\.venv\Scripts\python.exe`.
