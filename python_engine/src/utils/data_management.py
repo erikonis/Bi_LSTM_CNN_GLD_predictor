@@ -5,7 +5,6 @@ import os
 import shutil
 import pandas as pd
 import numpy as np
-import dtale
 
 from src.python_engine.training.Constants import ColNames
 from src.python_engine.fetch_data.News.yahoo_fetch import news_by_day

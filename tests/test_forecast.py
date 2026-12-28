@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python_engine"))
-INSTALLED = all(importlib.util.find_spec(name) for name in ("pandas_ta", "dtale", "yfinance", "trafilatura"))
+INSTALLED = all(importlib.util.find_spec(name) for name in ("pandas_ta", "yfinance", "trafilatura"))
 if INSTALLED:
     # The language model for the news would be downloaded.
     sys.modules.setdefault("src.python_engine.fetch_data.News.finBERT_process", mock.MagicMock())

@@ -16,9 +16,8 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "python_engine"), str(ROOT / "follow_up")]
-# The table viewer and the library of indicators are imported, but not used by these tests.
-for name in ("dtale", "pandas_ta"):
-    sys.modules.setdefault(name, types.ModuleType(name))
+# The library of indicators is imported, but not used by these tests.
+sys.modules.setdefault("pandas_ta", types.ModuleType("pandas_ta"))
 
 import common  # noqa: E402
 from src.python_engine.training.analysis import backtest_with_costs  # noqa: E402

@@ -12,7 +12,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python_engine"))
 
-for name in ("yfinance", "trafilatura", "dtale", "pandas_ta"):
+for name in ("yfinance", "trafilatura", "pandas_ta"):
     if name not in sys.modules and importlib.util.find_spec(name) is None:
         sys.modules[name] = mock.MagicMock()
 
