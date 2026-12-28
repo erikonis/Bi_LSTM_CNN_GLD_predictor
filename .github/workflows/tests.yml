@@ -39,3 +39,23 @@ jobs:
       - run: uv sync --locked --project python_engine
       - run: ./mvnw -q -B -f java_brain/pom.xml package -Dbuild.folder=target-unix
       - run: python_engine/.venv/bin/python -m unittest discover -s tests -v
+
+  start-on-windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      # As a user starts it, until the interface has a connection to Python
+      - shell: pwsh
+        run: |
+          Start-Process cmd -ArgumentList '/c', 'run.bat < nul > start.log 2>&1'
+          foreach ($i in 1..180) {
+            Start-Sleep 5
+            if (Select-String -Quiet 'Python is READY' logs/java_gui.log -ErrorAction SilentlyContinue) { $ready = $true; break }
+          }
+          Get-Content start.log -Tail 30
+          if (-not $ready) { exit 1 }

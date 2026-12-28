@@ -93,7 +93,8 @@ public class PythonService {
 
         logger.info("Python service started on port: " + this.port);
 
-        startHeartBeat(90);
+        // The first start downloads the language model for the news, about 440 MB.
+        startHeartBeat(600);
 
     }
 

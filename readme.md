@@ -65,7 +65,8 @@ The network included in `data/models/GLD` was trained with the wrong target and 
 ## Run the application
 
 Java 17 or newer is required, and an internet connection for the first start. The first start downloads the Python
-packages, and the first forecast downloads the language model for the news, which can take some minutes.
+packages and the language model for the news, which can take some minutes. A forecast loads the prices since the last
+update of the dataset.
 
 **Windows:** Start `run.bat`. The package manager [uv](https://docs.astral.sh/uv/) is included in `bin/`.
 

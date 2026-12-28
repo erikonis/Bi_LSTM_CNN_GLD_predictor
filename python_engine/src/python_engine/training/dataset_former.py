@@ -1213,16 +1213,14 @@ class MarketDataset(Dataset):
         existing_df = self.dataframe.copy()
 
         processed_new_rows = self.prepare_contextual_window(
-            other_df, lookback=134, output_window=len(other_df) + 1
+            other_df, output_window=len(other_df) + 1
         )
-        #dtale.show(processed_new_rows, subprocess=False)
+        # The price of the next day is the target. The last day has none yet and is added by the next update.
+        processed_new_rows = processed_new_rows.dropna()
 
-        # 4. CONCATENATE (Now both are DatetimeIndex, no more TypeError)
+        # The new rows can overlap with the stored ones, so that each day is kept once.
         combined = pd.concat([existing_df, processed_new_rows], ignore_index=True)
-
-        # 5. REMOVE DUPLICATE BRIDGE ROW & SORT
-        combined = combined[~combined.index.duplicated(keep="last")]
-        combined = combined.sort_index()  # This will now work perfectly
+        combined = one_row_per_day(combined)
 
         # 7. UPDATE STATE (Ensure year is int32 here)
         new_years = combined[ColNames.YEAR].values.astype(np.int32)
@@ -1297,6 +1295,7 @@ class MarketDataset(Dataset):
         sentiment_vol,
         mkt_cols,
         sent_cols,
+        days_between=None,
     ) -> tuple:
         """
         Forms a single inference sample as a pandas DataFrame row.
@@ -1309,14 +1308,15 @@ class MarketDataset(Dataset):
             volume (float): Trading volume.
             sentiment (float): Sentiment score.
             sentiment_vol (int): Number of sentiment articles.
+            days_between (pandas.DataFrame): Raw rows of the days between the dataset and the new day.
         Returns:
-            pandas.DataFrame: A single-row DataFrame with the provided data.
+            tuple: Market and sentiment inputs of the last `seq_len` days. The new day is the last row.
         """
         # 1. Create the single new row
         new_data = pd.DataFrame(
             [
                 {
-                    ColNames.DATE: pd.Timestamp.now(),
+                    ColNames.DATE: pd.Timestamp.now().normalize(),
                     ColNames.YEAR: pd.Timestamp.now().year,
                     ColNames.OPEN: open,
                     ColNames.CLOSE: close,
@@ -1329,9 +1329,11 @@ class MarketDataset(Dataset):
             ]
         )
 
-        # 2. Use the generalized method (lookback 134 ensures indicators like SMA50/SMA200 work)
+        # 2. Prepare it in the same way as the data for training
+        if days_between is not None:
+            new_data = pd.concat([days_between, new_data], ignore_index=True)
         final_window = self.prepare_contextual_window(
-            new_data, lookback=134, output_window=30
+            new_data, output_window=self.seq_len
         )
 
         # 3. Extract tensors
@@ -1342,7 +1344,7 @@ class MarketDataset(Dataset):
         return mkt_data, snt_data
 
     def prepare_contextual_window(
-        self, new_raw_df: pd.DataFrame, lookback: int = 134, output_window: int = 30
+        self, new_raw_df: pd.DataFrame, output_window: int = 30
     ) -> pd.DataFrame:
         """
         Generalized logic that preserves Date/Year metadata to ensure
@@ -1356,10 +1358,11 @@ class MarketDataset(Dataset):
         # Filter metadata_cols to only those that actually exist in self.dataframe
         metadata_cols = [c for c in metadata_cols if c in self.dataframe.columns]
 
-        # 2. Get historical context including metadata
-        context_df = self.dataframe[raw_features + metadata_cols].tail(lookback)
+        # 2. Take the whole history. The indicators and their averages reach back more than 120 days.
+        context_df = self.dataframe[raw_features + metadata_cols]
 
         combined_df = pd.concat([context_df, new_raw_df], ignore_index=True)
+        combined_df = one_row_per_day(combined_df)
 
         # 5. Return only the last 'output_window' rows
         processed_df = self._run_temp_pipeline(combined_df)
@@ -1372,8 +1375,19 @@ class MarketDataset(Dataset):
         # We create a temporary object to avoid corrupting the main self.dataframe
         logger.info("Running temporary preprocessing pipeline...")
         temp_ds = MarketDataset(ticker=self.ticker, data_df=df, null=False)
-        temp_ds.preprocess()
-        return temp_ds.dataframe
+        temp_ds.apply_technicals()
+        temp_ds.normalize()
+
+        # The last day has no target, because it is the price of tomorrow. Its row must stay for a forecast.
+        targets = ColNames.TARGET_COLS + ColNames.TARGET_COLS_NORM
+        inputs = [col for col in temp_ds.dataframe.columns if col not in targets]
+        return temp_ds.dataframe.dropna(subset=inputs)
+
+
+def one_row_per_day(df: pd.DataFrame) -> pd.DataFrame:
+    """Sort the rows by date and keep the last row of each day."""
+    df = df.sort_values(ColNames.DATE, kind="stable")
+    return df.drop_duplicates(ColNames.DATE, keep="last").reset_index(drop=True)
 
 
 def normalize_price(price, last_close, multiplier=100):

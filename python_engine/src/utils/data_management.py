@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 import json
 import logging
 import os
@@ -233,8 +233,37 @@ def get_available_tickers():
                 return []
     return []
 
+def fetch_new_days(dataset) -> pd.DataFrame:
+    """Load prices and news of the complete days since the end of the dataset.
+
+    Args:
+        dataset: MarketDataset that is missing these days.
+
+    Returns:
+        pandas.DataFrame: One raw row per trading day, empty if there is none or Yahoo is not reachable.
+    """
+    start_date = dataset.end_date + timedelta(days=1)
+    today = date.today()
+    if start_date >= today:
+        return pd.DataFrame()
+
+    new_data = fetchStockOHLCVdataframe(dataset.ticker, start_date, today)
+    if new_data.empty:
+        return new_data
+
+    # Each day gets its own news only. News of later days would tell the network about the future.
+    news = news_by_day(dataset.ticker, new_data.index.min().date())
+    day_news = [news.get(day.date(), (0.0, 0)) for day in new_data.index]
+    new_data[ColNames.SENTIMENT] = [score for score, _ in day_news]
+    new_data[ColNames.SENTIMENT_VOL] = [count for _, count in day_news]
+    new_data[ColNames.YEAR] = new_data.index.year.astype(np.int32)
+
+    new_data.index.name = ColNames.DATE
+    return new_data.reset_index()
+
+
 def update_data(ticker):
-    """Fetch new market OHLCV and per-day sentiment, append and save the dataset.
+    """Load the new days of a ticker, append them to its dataset, and save it.
 
     Args:
         ticker: Stock ticker symbol to update (string).
@@ -242,57 +271,15 @@ def update_data(ticker):
     Returns:
         None
     """
-    prefix = "update_data:"
-    logger.info(f"{prefix} Updating data for ticker: {ticker}")
-    
     dataset = MarketDataset.load(ticker)
-    last_date = dataset.end_date
-    start_date = last_date + timedelta(days=1)
-    end_date = date.today()
-
-    if start_date > end_date:
-        logger.info(f"{prefix} Data for {ticker} is already up to date.")
-        return
-
-    # Fetch market price data
-    logger.info(f"{prefix} Fetching market data for {ticker}")
-    new_data = fetchStockOHLCVdataframe(ticker, start_date, end_date)
-    
+    new_data = fetch_new_days(dataset)
     if new_data.empty:
-        logger.info(f"{prefix} No new market data found.")
+        logger.info(f"update_data: No new days for {ticker}.")
         return
 
-    # Fetch and map sentiment data (create Sentiment and News Volume columns)
-    sentiment_scores = []
-    news_volumes = []
-
-    logger.info(f"{prefix} Processing sentiment for {len(new_data)} days...")
-    
-    if not isinstance(new_data.index, pd.DatetimeIndex):
-        new_data.index = pd.to_datetime(new_data.index)
-
-    # Each day gets its own news only. News of later days would tell the network about the future.
-    news = news_by_day(ticker, new_data.index.min().date())
-
-    for row_date in new_data.index:
-        score, count = news.get(row_date.date(), (0.0, 0))
-        logger.info(f"{prefix} Date: {row_date.date()} | Sentiment: {score:.4f} | Articles: {count}")
-        sentiment_scores.append(score)
-        news_volumes.append(count)
-
-
-    # Attach new columns and persist dataset
-    new_data.index.name = "Date"
-    new_data[ColNames.SENTIMENT] = sentiment_scores
-    new_data[ColNames.SENTIMENT_VOL] = news_volumes
-    
-    new_data[ColNames.YEAR] = new_data.index.year.astype(np.int32)
-
-    new_data = new_data.reset_index()
-    # 4. Save to dataset
     dataset.add_data(new_data)
-    logger.info(f"{prefix} Successfully updated {ticker} with market and sentiment data.")
     dataset.save()
+    logger.info(f"update_data: Added {len(new_data)} days to {ticker}, of which {(new_data[ColNames.SENTIMENT_VOL] > 0).sum()} with news.")
 
 if __name__ == "__main__":
     update_data("GLD")

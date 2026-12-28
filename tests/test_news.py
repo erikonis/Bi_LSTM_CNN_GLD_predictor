@@ -1,21 +1,21 @@
 """The news of Yahoo must reach the network: the format of the entries, the time window, and the mean per article."""
 
+import importlib.util
 import sys
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
-# Loaded before the replacement below, because Python can load numpy only once.
-import numpy  # noqa: F401
-import pandas  # noqa: F401
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python_engine"))
 
 # The packages for downloads and the language model are large and not needed here.
-SENTIMENT = "src.python_engine.fetch_data.News.finBERT_process"
-with mock.patch.dict(sys.modules, {name: mock.MagicMock() for name in ("yfinance", "trafilatura", SENTIMENT)}):
-    from src.python_engine.fetch_data.News import yahoo_fetch
+sys.modules.setdefault("src.python_engine.fetch_data.News.finBERT_process", mock.MagicMock())
+for name in ("yfinance", "trafilatura"):
+    if importlib.util.find_spec(name) is None:
+        sys.modules.setdefault(name, mock.MagicMock())
+
+from src.python_engine.fetch_data.News import yahoo_fetch  # noqa: E402
 
 
 def entry(hours_ago, url="https://example.org/a"):
