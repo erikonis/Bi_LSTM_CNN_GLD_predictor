@@ -8,7 +8,7 @@ import numpy as np
 import dtale
 
 from src.python_engine.training.Constants import ColNames
-from src.python_engine.fetch_data.News.yahoo_fetch import news_inference_pipeline
+from src.python_engine.fetch_data.News.yahoo_fetch import news_by_day
 from src.python_engine.fetch_data.stock.fetch_data import fetchStockOHLCVdataframe
 from src.utils.paths import CONFIG_TICKERS_PATH, get_model_dir, QUARANTINE_DIR, quarantine_name
 from src.utils.MetaConstants import MetaKeys, ConfigKeys, UNKNOWN
@@ -271,12 +271,11 @@ def update_data(ticker):
     if not isinstance(new_data.index, pd.DatetimeIndex):
         new_data.index = pd.to_datetime(new_data.index)
 
+    # Each day gets its own news only. News of later days would tell the network about the future.
+    news = news_by_day(ticker, new_data.index.min().date())
+
     for row_date in new_data.index:
-        # Days difference from today; used to determine news fetch window
-        delta_days = (datetime.now().date() - row_date.date()).days
-        
-        # Fetch news for that day; `news_inference_pipeline` returns (score, count)
-        score, count = news_inference_pipeline(ticker, days=delta_days + 1)
+        score, count = news.get(row_date.date(), (0.0, 0))
         logger.info(f"{prefix} Date: {row_date.date()} | Sentiment: {score:.4f} | Articles: {count}")
         sentiment_scores.append(score)
         news_volumes.append(count)

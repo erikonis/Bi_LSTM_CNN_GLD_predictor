@@ -8,8 +8,8 @@ import yfinance as yf
 import pandas as pd
 import trafilatura
 import numpy as np
-from src.python_engine.fetch_data.News.finBERT_process import get_day_score
-from datetime import datetime, timedelta
+from src.python_engine.fetch_data.News.finBERT_process import get_article_score
+from datetime import date, datetime, timedelta, timezone
 from dataclasses import dataclass
 from typing import List
 
@@ -30,6 +30,23 @@ class NewsCollection:
         self.count = len(articles)
 
 
+def read_article(item: dict) -> NewsArticle:
+    """Read one news entry of yfinance.
+
+    The fields are nested in `content`, and the time is a text in UTC. An entry without a time
+    raises a KeyError, so that a new change of the format is reported and not taken for a day without news.
+    """
+    content = item["content"]
+    url = content.get("canonicalUrl") or content.get("clickThroughUrl") or {}
+    return NewsArticle(
+        title=content.get("title") or "No Title",
+        publisher=(content.get("provider") or {}).get("displayName", "Unknown"),
+        link=url.get("url", ""),
+        pub_date=datetime.fromisoformat(content["pubDate"]).astimezone(timezone.utc),
+        summary=content.get("summary") or "No summary available.",
+    )
+
+
 def fetch_ticker_news(ticker_symbol: str, days: int = 1) -> NewsCollection:
     """Fetch recent news metadata for `ticker_symbol` within the past `days` days.
 
@@ -43,23 +60,9 @@ def fetch_ticker_news(ticker_symbol: str, days: int = 1) -> NewsCollection:
     ticker = yf.Ticker(ticker_symbol)
     raw_news = ticker.news
     
-    cutoff_date = datetime.now() - timedelta(days=days)
-    processed_articles = []
-
-    for item in raw_news:
-        # yfinance provides epoch seconds in 'providerPublishTime'
-        pub_time = datetime.fromtimestamp(item.get('providerPublishTime', 0))
-        
-        if pub_time >= cutoff_date:
-            article = NewsArticle(
-                title=item.get('title', 'No Title'),
-                publisher=item.get('publisher', 'Unknown'),
-                link=item.get('link', ''),
-                pub_date=pub_time,
-                # Note: 'summary' is often a short snippet in the Yahoo API
-                summary=item.get('summary', 'No summary available.')
-            )
-            processed_articles.append(article)
+    cutoff_date = datetime.now(timezone.utc) - timedelta(days=days)
+    articles = [read_article(item) for item in raw_news]
+    processed_articles = [a for a in articles if a.pub_date >= cutoff_date]
 
     return NewsCollection(ticker_symbol, processed_articles)
 
@@ -118,35 +121,33 @@ def process_sentiment(texts: List[str], sentiment_func) -> float:
     
     return float(np.mean(scores)) if scores else 0.0
 
+def score_articles(articles: List[NewsArticle]) -> tuple:
+    """Load the text of the articles and return (mean sentiment, number of readable articles)."""
+    texts = [fetch_article_text(article.link) for article in articles]
+    texts = [text for text in texts if text]
+    return process_sentiment(texts, get_article_score), len(texts)
+
+
 def news_inference_pipeline(ticker: str, days: int) -> tuple:
-    """
-    Complete pipeline: Fetch -> Scrape -> Sentiment.
-    Returns: (sentiment_score, article_count)
-    """
-    # Documented inline: returns (float_score, int_count)
+    """Return (sentiment, number of articles) for the news of the past `days` days, or (0.0, 0) after an error."""
     try:
-        # 1. Fetch news metadata (titles/links)
-        news_collection = fetch_ticker_news(ticker, days=days)
-        
-        if not news_collection or news_collection.count == 0:
-            return 0.0, 0
-
-        # 2. Scrape full article text from URLs
-        urls = get_all_urls(news_collection)
-        full_texts = []
-        
-        for url in urls:
-            content = fetch_article_text(url)
-            if content:
-                full_texts.append(content)
-
-        # 3. Compute sentiment score (may be 0.0 if scraping failed)
-        sentiment_score = process_sentiment(full_texts, get_day_score)
-        article_count = news_collection.count
-
-        return sentiment_score, article_count
-
+        return score_articles(fetch_ticker_news(ticker, days=days).articles)
     except Exception as e:
-        # Global safety net for the pipeline
         print(f"Pipeline encountered an issue: {e}. Defaulting to neutral values.")
         return 0.0, 0
+
+
+def news_by_day(ticker: str, first_day: date) -> dict:
+    """Return {day: (sentiment, number of articles)} since `first_day`, each with the news of that day only.
+
+    Days are counted in UTC. Yahoo lists only the latest articles, so earlier days are missing in the result.
+    """
+    try:
+        days = (datetime.now(timezone.utc).date() - first_day).days + 1
+        articles = {}
+        for article in fetch_ticker_news(ticker, days=days).articles:
+            articles.setdefault(article.pub_date.date(), []).append(article)
+        return {day: score_articles(group) for day, group in articles.items()}
+    except Exception as e:
+        print(f"Pipeline encountered an issue: {e}. Defaulting to neutral values.")
+        return {}
