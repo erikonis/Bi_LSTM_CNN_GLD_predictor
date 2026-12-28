@@ -64,22 +64,28 @@ The network included in `data/models/GLD` was trained with the wrong target and 
 
 ## Run the application
 
-Java 17 or 24 is required, and an internet connection for the first start. The first start downloads the Python
-packages, which can take some minutes.
+Java 17 or newer is required, and an internet connection for the first start. The first start downloads the Python
+packages and the language model for the news, which can take some minutes. A forecast loads the prices since the last
+update of the dataset.
 
 **Windows:** Start `run.bat`. The package manager [uv](https://docs.astral.sh/uv/) is included in `bin/`.
 
-**Linux and macOS:** The included program file contains the JavaFX libraries for Windows only, and its window does not
-open on Linux. The interface would have to be built from `java_brain/` with Maven on that system, which was not tested.
+**Linux and macOS:** Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and a Java Development Kit
+(JDK), and start `./launch.sh`. The first start builds the interface, because the program in `java_brain/target` contains
+the window library for Windows only. A forecast in the window was tested on Linux. On macOS only the build and the tests
+were run.
 
 **Problems:** If a Python module is missing, delete `python_engine/.venv` and start again. If the application does not
 react, look for remaining `java` or `python` processes. The folder `logs/` contains `java_gui.log` for the interface,
 `python_engine.log` for networks and data, and `comms.log` for the connection between both.
 
+**News:** Yahoo lists only the latest articles. Days without a listed article are stored as neutral when the dataset is
+updated.
+
 ## Tests
 
 The tests check that the years for training, validation and test never overlap, that a window ends before its target, and
-the arithmetic of the simulated trading.
+the arithmetic of the simulated trading. They also check that the news of the last day reach the network.
 
 ```bash
 pip install numpy pandas pyarrow matplotlib torch

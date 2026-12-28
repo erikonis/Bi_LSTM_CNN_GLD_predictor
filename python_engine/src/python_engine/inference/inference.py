@@ -1,7 +1,7 @@
 import logging
 from src.python_engine.training.Constants import ModelConst, ColNames
 import pandas as pd
-from datetime import datetime
+from datetime import date, datetime
 import torch
 import json
 from pathlib import Path
@@ -11,8 +11,12 @@ from src.python_engine.training.models import name_to_class
 from src.utils.MetaConstants import MetaKeys
 from src.python_engine.training.dataset_former import MarketDataset, unnormalize_price
 from src.python_engine.fetch_data.News.yahoo_fetch import news_inference_pipeline
+from src.utils.data_management import fetch_new_days
 
 logger = logging.getLogger("BRAIN")
+
+# Weekends and public holidays leave at most four days without a price.
+LONGEST_GAP = 5
 
 class ModelInference:
     def __init__(self, ticker: str, model_name: str):
@@ -110,9 +114,17 @@ class ModelInference:
         sentiment, count = news_inference_pipeline(self.ticker, 1)
         
         dataset = MarketDataset.load(ticker=self.ticker)
-        mkt, sent = dataset.form_inference_sample(Open, High, Low, Close, Volume, mkt_cols=self.mkt_cols, sent_cols=self.sent_cols,
-                                   sentiment=sentiment, sentiment_vol=count)
-        return mkt, sent
+        # The change of the entered day is measured from the day before, so the days in between are needed.
+        new_days = fetch_new_days(dataset)
+        last_day = dataset.end_date if new_days.empty else new_days[ColNames.DATE].max().date()
+        if (date.today() - last_day).days > LONGEST_GAP:
+            raise RuntimeError(f"The prices of {self.ticker} after {last_day} could not be loaded.")
+
+        return dataset.form_inference_sample(
+            open=Open, high=High, low=Low, close=Close, volume=Volume,
+            sentiment=sentiment, sentiment_vol=count,
+            mkt_cols=self.mkt_cols, sent_cols=self.sent_cols, days_between=new_days,
+        )
 
     @torch.no_grad()
     def predict(self, mkt_data: np.ndarray, sent_data: np.ndarray):

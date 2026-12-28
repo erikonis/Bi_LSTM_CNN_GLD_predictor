@@ -2,6 +2,7 @@ package control;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.Map;
 import java.util.logging.Logger;
 
@@ -97,11 +98,12 @@ public class PythonComms {
      */
     public ArrayList<Float> getPrediction(String ticker, String model, double o, double h, double l, double c, long v) {
         // Construct the nested data JSON
-        String dataJson = String.format(
+        // JSON needs a decimal point. Without a fixed locale, many languages would write a comma.
+        String dataJson = String.format(Locale.ROOT,
                 "{\"ticker\":\"%s\", \"model\":\"%s\", \"open\":%f, \"high\":%f, \"low\":%f, \"close\":%f, \"volume\":%d}",
                 ticker, model, o, h, l, c, v);
 
-        JsonNode response = service.sendCommand("infer", dataJson, 30);
+        JsonNode response = service.sendCommand("infer", dataJson, 120);
         if (response.get("status").asText().equals("success")) {
             JsonNode predictions = response.get("predictions");
 
