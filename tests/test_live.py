@@ -12,9 +12,9 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python_engine"))
 
-for name in ("yfinance", "trafilatura"):
-    if importlib.util.find_spec(name) is None:
-        sys.modules.setdefault(name, mock.MagicMock())
+for name in ("yfinance", "trafilatura", "dtale", "pandas_ta"):
+    if name not in sys.modules and importlib.util.find_spec(name) is None:
+        sys.modules[name] = mock.MagicMock()
 
 from src.python_engine.live import forecast, market  # noqa: E402
 
