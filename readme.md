@@ -5,8 +5,8 @@
 Can a neural network predict the price of gold on the next day from past prices, technical indicators and news? This
 project trains one on ten years of the gold fund GLD and makes it usable in a desktop application.
 
-**The answer is no. In all five test years, the network does not predict the next day better than the assumption that
-the price stays the same.**
+**The answer is no. Over the five test years, the network does not predict the next day better than the assumption
+that the price stays the same.**
 
 | Forecast | Mean absolute error, 2021 to 2025 | Correct direction |
 |---|---|---|
