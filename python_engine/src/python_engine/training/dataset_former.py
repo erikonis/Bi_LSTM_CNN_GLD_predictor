@@ -13,7 +13,6 @@ import numpy as np
 import pandas as pd
 import pandas_ta as ta  # For technical indicators
 import json, os
-import dtale
 from src.python_engine.training.Constants import ColNames, Training
 from src.utils.paths import get_dataset_dir
 
@@ -882,6 +881,9 @@ class MarketDataset(Dataset):
             mode hides it). Note: the function also prints and opens the URL
             in the browser for convenience.
         """
+        # Only this method needs the viewer, so it is installed separately: uv sync --extra explore
+        import dtale
+
         time = [ColNames.YEAR, ColNames.DATE]
 
         match which:
