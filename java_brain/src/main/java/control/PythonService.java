@@ -70,7 +70,10 @@ public class PythonService {
 
         File scriptFile = new File(this.scriptPath).getAbsoluteFile();
 
-        Path venvPath = ProjectPaths.PYTHON_CWD.getPath().resolve(".venv/Scripts/python.exe");
+        // The virtual environment has another layout on Windows than on Linux and macOS.
+        boolean windows = System.getProperty("os.name").toLowerCase().startsWith("windows");
+        Path venvPath = ProjectPaths.PYTHON_CWD.getPath()
+                .resolve(windows ? ".venv/Scripts/python.exe" : ".venv/bin/python");
 
         List<String> command = new ArrayList<>();
         command.add(venvPath.toString());
@@ -264,7 +267,7 @@ public class PythonService {
         if (pythonProcess != null && pythonProcess.isAlive()) {
             try {
                 // Windows-specific: Kill the process and all its children (/T) forcibly (/F)
-                if (System.getProperty("os.name").toLowerCase().contains("win")) {
+                if (System.getProperty("os.name").toLowerCase().startsWith("windows")) {
                     long pid = pythonProcess.pid();
                     Runtime.getRuntime().exec("taskkill /F /T /PID " + pid);
                 } else {

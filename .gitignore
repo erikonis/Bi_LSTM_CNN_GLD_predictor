@@ -10,3 +10,4 @@ venv/
 .idea/
 *.code-workspace
 target/
+target-unix/
