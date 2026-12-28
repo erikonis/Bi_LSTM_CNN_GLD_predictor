@@ -30,18 +30,26 @@ class NewYorkHolidays(AbstractHolidayCalendar):
 
 
 class OtherHolidays(AbstractHolidayCalendar):
-    """Days on which almost all other exchanges are closed. Their further holidays are not known here."""
+    """Days on which almost all other exchanges are closed. `usually_closed` finds further ones."""
     rules = [Holiday("New Year", month=1, day=1), GoodFriday, Holiday("Christmas", month=12, day=25)]
 
 
-def next_trading_days(last: date, count: int, kind: str, zone: str) -> list:
-    """The trading days after `last`. Cryptocurrencies trade every day."""
+def usually_closed(day: date, traded: pd.DatetimeIndex) -> bool:
+    """Whether there was no trading on this date in any earlier year in which it was a working day (at least two)."""
+    earlier = [day - pd.DateOffset(years=back) for back in range(1, 6)]
+    working = [d for d in earlier if d.weekday() < 5 and d >= traded[0]]
+    return len(working) >= 2 and not any(d in traded for d in working)
+
+
+def next_trading_days(last: date, count: int, kind: str, zone: str, traded: pd.DatetimeIndex) -> list:
+    """The trading days after `last`. `traded` are the past ones. Cryptocurrencies trade every day."""
     if kind == "CRYPTOCURRENCY":
         return [last + timedelta(days=step) for step in range(1, count + 1)]
-    end = last + timedelta(days=2 * count + 10)
-    closed = (NewYorkHolidays() if zone == "America/New_York" else OtherHolidays()).holidays(last, end)
+    end = last + timedelta(days=2 * count + 14)
+    new_york = zone == "America/New_York"
+    closed = (NewYorkHolidays() if new_york else OtherHolidays()).holidays(last, end)
     days = pd.bdate_range(last + timedelta(days=1), end)
-    return [day.date() for day in days if day not in closed][:count]
+    return [day.date() for day in days if day not in closed and (new_york or not usually_closed(day, traded))][:count]
 
 
 def is_running(last: date, period: dict, now: datetime) -> bool:
@@ -58,6 +66,20 @@ def daily_prices(symbol: str):
         raise ValueError(f"No prices found for {symbol}.")
     prices.index = prices.index.tz_localize(None).normalize()
     return prices[~prices.index.duplicated(keep="last")], ticker.history_metadata
+
+
+def with_finished_day(prices: pd.DataFrame, about: dict, intraday: pd.DataFrame) -> pd.DataFrame:
+    """Add the day that has just ended. Until its nightly update, Yahoo has no daily prices for it at many exchanges."""
+    time, price = about.get("regularMarketTime"), about.get("regularMarketPrice")
+    if intraday is None or time is None or not price or about.get("instrumentType") not in ("EQUITY", "ETF", "INDEX"):
+        return prices
+    day = intraday.index[-1].date()
+    if day != time.date() or day <= prices.index[-1].date():
+        return prices
+    added = pd.DataFrame({"Open": intraday.Open.iloc[0], "High": max(intraday.High.max(), price),
+                          "Low": min(intraday.Low.min(), price), "Close": float(price),
+                          "Volume": intraday.Volume.sum()}, index=[pd.Timestamp(day)])
+    return pd.concat([prices, added])
 
 
 def rows(prices: pd.DataFrame, form: str) -> list:
@@ -95,14 +117,16 @@ def past_forecasts(symbol: str, complete: pd.DataFrame) -> dict:
     return result
 
 
-def last_session(symbol: str) -> dict:
-    """Prices of the running or the last trading day in steps of five minutes."""
+def last_session(symbol: str):
+    """Prices of the running or the last trading day in steps of five minutes, and what Yahoo knows about the market."""
     ticker = yf.Ticker(symbol)
     prices = ticker.history(period="1d", interval="5m", auto_adjust=True)
-    if prices.empty:
-        return None
-    prices = prices[(prices[PRICES] > 0).all(axis=1)]
-    period = (ticker.history_metadata.get("currentTradingPeriod") or {}).get("regular")
+    prices = prices[(prices[PRICES] > 0).all(axis=1)] if len(prices) else prices
+    return (None, {}) if prices.empty else (prices, ticker.history_metadata)
+
+
+def session_rows(prices: pd.DataFrame, about: dict) -> dict:
+    period = (about.get("currentTradingPeriod") or {}).get("regular")
     slots = len(prices)
     if period and period["end"] > period["start"]:
         slots = max(slots, int((period["end"] - period["start"]).total_seconds() // 300))
@@ -116,7 +140,8 @@ def live(symbol: str, now: datetime = None) -> dict:
     with ThreadPoolExecutor(2) as pool:
         session = pool.submit(last_session, symbol)
         prices, about = daily_prices(symbol)
-        session = session.result()
+        intraday, about_session = session.result()
+    prices = with_finished_day(prices, about, intraday)
     kind, zone = about.get("instrumentType"), about.get("exchangeTimezoneName")
     period = about.get("currentTradingPeriod")
     running = is_running(prices.index[-1].date(), period, now)
@@ -128,13 +153,13 @@ def live(symbol: str, now: datetime = None) -> dict:
         "time": time.astimezone(timezone.utc).isoformat() if time is not None else None,
         "price": float(prices.Close.iloc[-1]),
         "previous": float(prices.Close.iloc[-2]) if len(prices) > 1 else None,
-        "daily": rows(prices.iloc[-SHOWN_DAYS:], "%Y-%m-%d"), "session": session, "forecast": None, "past": None,
+        "daily": rows(prices.iloc[-SHOWN_DAYS:], "%Y-%m-%d"), "session": None if intraday is None else session_rows(intraday, about_session), "forecast": None, "past": None,
     }
     if len(complete) > model.FIRST_DAY:
         close = float(complete.Close.iloc[-1])
         lines = close * np.exp(model.forecast(complete, [len(complete) - 1])[0])
         last = prices.index[-1].date()  # the first day of the forecast, if it is still running
-        days = ([last] if running else []) + next_trading_days(last, model.HORIZON - running, kind, zone)
+        days = ([last] if running else []) + next_trading_days(last, model.HORIZON - running, kind, zone, prices.index)
         result["forecast"] = {
             "from": complete.index[-1].strftime("%Y-%m-%d"), "close": close,
             "days": [[day.isoformat(), *map(float, line)] for day, line in zip(days, lines)],
@@ -143,12 +168,23 @@ def live(symbol: str, now: datetime = None) -> dict:
     return result
 
 
+def latest(closes: pd.Series, about: dict) -> tuple:
+    """The last price and the close before it. The close of a day that has just ended can be missing."""
+    known = closes.dropna()
+    price, time = about.get("regularMarketPrice"), about.get("regularMarketTime")
+    if price and time is not None and known.index[-1].date() < time.date():
+        return float(price), float(known.iloc[-1])
+    return float(known.iloc[-1]), float(known.iloc[-2])
+
+
 def quotes(symbols: list) -> dict:
     """Last price and change since the previous close. A market without prices is left out."""
     def quote(symbol):
         try:
-            closes = yf.Ticker(symbol).history(period="5d", interval="1d", auto_adjust=True).Close.dropna()
-            return [symbol, float(closes.iloc[-1]), float(closes.iloc[-1] / closes.iloc[-2] - 1) * 100]
+            ticker = yf.Ticker(symbol)
+            closes = ticker.history(period="5d", interval="1d", auto_adjust=True).Close
+            price, previous = latest(closes, ticker.history_metadata)
+            return [symbol, price, (price / previous - 1) * 100]
         except Exception:
             return None
 

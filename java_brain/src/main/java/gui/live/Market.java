@@ -70,6 +70,13 @@ public record Market(String symbol, String name, String exchange, String currenc
         return past.stream().filter(range -> range.day().equals(day)).findFirst().orElse(null);
     }
 
+    /** An amount of money as people write it: 1000, 1,000.50, 1.000,50 or 1 000,5. */
+    static double amount(String text) {
+        String digits = text.replaceAll("[\\s\\u00a0\\u202f']", "");
+        String withoutGroups = digits.replaceAll("[.,](?=\\d{3}(?!\\d))", "");
+        return Double.parseDouble(withoutGroups.replace(',', '.'));
+    }
+
     /** Prices with the number of digits that fits their size. */
     public static String format(double price) {
         return String.format(price >= 10000 ? "%,.0f" : price >= 10 ? "%,.2f" : "%.4f", price);

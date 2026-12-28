@@ -59,16 +59,19 @@ class Forecast(unittest.TestCase):
         self.assertTrue(np.isfinite(forecast.forecast(prices().assign(Volume=0), [400])).all())
 
 
+TRADED = pd.bdate_range("2021-12-23", "2026-12-23")
+
+
 class TradingDays(unittest.TestCase):
     def test_weekends_and_holidays_in_new_york(self):
-        days = market.next_trading_days(date(2026, 12, 23), 5, "ETF", "America/New_York")
+        days = market.next_trading_days(date(2026, 12, 23), 5, "ETF", "America/New_York", TRADED)
         self.assertEqual([d.isoformat() for d in days],
                          ["2026-12-24", "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31"])
-        self.assertEqual(market.next_trading_days(date(2026, 12, 31), 1, "ETF", "America/New_York"), [date(2027, 1, 4)])
-        self.assertNotIn(date(2027, 3, 26), market.next_trading_days(date(2027, 3, 25), 5, "ETF", "America/New_York"))
+        self.assertEqual(market.next_trading_days(date(2026, 12, 31), 1, "ETF", "America/New_York", TRADED), [date(2027, 1, 4)])
+        self.assertNotIn(date(2027, 3, 26), market.next_trading_days(date(2027, 3, 25), 5, "ETF", "America/New_York", TRADED))
 
     def test_cryptocurrencies_trade_every_day(self):
-        days = market.next_trading_days(date(2026, 12, 24), 3, "CRYPTOCURRENCY", "UTC")
+        days = market.next_trading_days(date(2026, 12, 24), 3, "CRYPTOCURRENCY", "UTC", TRADED)
         self.assertEqual(days, [date(2026, 12, 25), date(2026, 12, 26), date(2026, 12, 27)])
 
 
