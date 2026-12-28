@@ -12,8 +12,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python_engine"))
 # The packages for downloads and the language model are large and not needed here.
 sys.modules.setdefault("src.python_engine.fetch_data.News.finBERT_process", mock.MagicMock())
 for name in ("yfinance", "trafilatura"):
-    if importlib.util.find_spec(name) is None:
-        sys.modules.setdefault(name, mock.MagicMock())
+    if name not in sys.modules and importlib.util.find_spec(name) is None:
+        sys.modules[name] = mock.MagicMock()
 
 from src.python_engine.fetch_data.News import yahoo_fetch  # noqa: E402
 

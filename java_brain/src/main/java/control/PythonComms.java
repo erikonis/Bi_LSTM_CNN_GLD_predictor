@@ -2,7 +2,6 @@ package control;
 
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Locale;
 import java.util.Map;
 import java.util.logging.Logger;
 
@@ -34,45 +33,23 @@ public class PythonComms {
         }
     }
 
+    /** @return true as soon as Python accepts commands */
+    public boolean isReady() {
+        return service.isReady();
+    }
+
+    /** @return true if Python has ended or could not be started */
+    public boolean isStopped() {
+        return service.isStopped();
+    }
+
     /**
-     * Run a series of smoke tests against the Python engine. This is a
-     * convenience method intended for manual debugging and verification.
+     * Send one of the short commands of the live page: live, quotes, search or headlines.
+     *
+     * @return the response, with the status "success" or "error"
      */
-    public static void test_all() {
-        PythonComms comms = new PythonComms();
-        logger.info("=== PERFORMING TEST ===");
-        try {
-            logger.info("=TEST= Starting Python Comms Test");
-            JsonNode response = comms.test();
-            logger.info("=TEST= Test from Python: " + response.toString());
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-        try{
-            logger.info("=TEST= Starting Python Prediction Test");
-            
-            ArrayList<Float> response = comms.getPrediction("GLD", "predictor_bilstmCNN_GLD", 310, 320, 300, 315, 1000000);
-            if (response != null && !response.isEmpty()) {
-                logger.info("=TEST= Prediction from Python: " + response.toString());
-            } else {
-                logger.warning("=TEST= No prediction received from Python.");
-            }
-        }
-        catch (Exception e) {
-            e.printStackTrace();
-        }
-        try {
-            logger.info("=TEST= Starting Python Required Inputs Test");
-            ArrayList<ArrayList<String>> response = comms.getRequiredInputs("GLD", "predictor_bilstmCNN_GLD");
-            if (response != null && response.size() == 2) {
-                logger.info("=TEST= Market Inputs from Python: " + response.get(0).toString());
-                logger.info("=TEST= Sentiment Inputs from Python: " + response.get(1).toString());
-            } else {
-                logger.warning("=TEST= No required inputs received from Python.");
-            }
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
+    public JsonNode ask(String action, Object data) {
+        return service.sendCommand(action, data, 60);
     }
 
     /**
@@ -81,7 +58,7 @@ public class PythonComms {
      * @return JsonNode payload returned by the Python test endpoint
      */
     public JsonNode test() {
-        return service.sendCommand("test", "{}");
+        return service.sendCommand("test", Map.of(), 5);
     }
 
     /**
@@ -94,16 +71,12 @@ public class PythonComms {
      * @param l low price
      * @param c close price
      * @param v volume
-     * @return list of float predictions or null on failure
+     * @return list of float predictions
+     * @throws IllegalStateException with the reason if there is no prediction
      */
     public ArrayList<Float> getPrediction(String ticker, String model, double o, double h, double l, double c, long v) {
-        // Construct the nested data JSON
-        // JSON needs a decimal point. Without a fixed locale, many languages would write a comma.
-        String dataJson = String.format(Locale.ROOT,
-                "{\"ticker\":\"%s\", \"model\":\"%s\", \"open\":%f, \"high\":%f, \"low\":%f, \"close\":%f, \"volume\":%d}",
-                ticker, model, o, h, l, c, v);
-
-        JsonNode response = service.sendCommand("infer", dataJson, 120);
+        JsonNode response = service.sendCommand("infer", Map.of("ticker", ticker, "model", model, "open", o, "high", h,
+                "low", l, "close", c, "volume", v), 600);
         if (response.get("status").asText().equals("success")) {
             JsonNode predictions = response.get("predictions");
 
@@ -115,7 +88,7 @@ public class PythonComms {
                 return result;
             }
         }
-        return null;
+        throw new IllegalStateException(reason(response));
     }
 
     /**
@@ -127,12 +100,7 @@ public class PythonComms {
      * @return nested list where index 0 is market columns and index 1 is sentiment columns
      */
     public ArrayList<ArrayList<String>> getRequiredInputs(String ticker, String model) {
-        String dataJson = String.format(
-                "{\"ticker\":\"%s\", \"model\":\"%s\"}",
-                ticker, model);
-
-        JsonNode response = service.sendCommand("get_inputs", dataJson);
-
+        JsonNode response = service.sendCommand("get_inputs", Map.of("ticker", ticker, "model", model), 30);
         if (response.get("status").asText().equals("success")) {
             JsonNode marketCols = response.get("market_cols");
             JsonNode sentimentCols = response.get("sentiment_cols");
@@ -160,35 +128,23 @@ public class PythonComms {
      * serialized into a flat JSON object and passed to the Python trainer.
      *
      * @param trainingData training configuration and metadata
-     * @return true if Python reported success, false otherwise
+     * @return null after success, otherwise the reason of the failure
      */
-    public boolean train(Map<String, Object> trainingData) {
-        // Convert trainingData map to JSON string
-        StringBuilder dataJsonBuilder = new StringBuilder("{");
-        for (Map.Entry<String, Object> entry : trainingData.entrySet()) {
-            dataJsonBuilder.append(String.format("\"%s\":\"%s\",", entry.getKey(), entry.getValue().toString()));
-        }
-        // Remove trailing comma and close JSON
-        if (dataJsonBuilder.length() > 1) {
-            dataJsonBuilder.setLength(dataJsonBuilder.length() - 1);
-        }
-        dataJsonBuilder.append("}");
-        String dataJson = dataJsonBuilder.toString();
-        JsonNode response = service.sendCommand("train", dataJson, 300);
-        System.out.println(response.toString());
-        return response.get("status").asText().equals("success");
+    public String train(Map<String, Object> trainingData) {
+        // Without a limit, because a training can take hours. The connection ends with the Python process.
+        JsonNode response = service.sendCommand("train", trainingData, 0);
+        return reason(response);
     }
 
     /**
      * Request deletion of a model from the Python-side model registry.
      *
      * @param modelName name of the model metadata folder to delete
-     * @return true on success
+     * @return null after success, otherwise the reason of the failure
      */
-    public boolean deleteModel(String modelName){
-        String dataJson = String.format("{\"model_name\":\"%s\"}", modelName);
-        JsonNode response = service.sendCommand("delete_model", dataJson, 30);
-        return response.get("status").asText().equals("success");
+    public String deleteModel(String modelName){
+        JsonNode response = service.sendCommand("delete_model", Map.of("model_name", modelName), 30);
+        return reason(response);
     }
 
     /**
@@ -209,12 +165,14 @@ public class PythonComms {
      * Request the Python engine to update dataset(s) for a given ticker.
      *
      * @param ticker ticker symbol to update
-     * @return true if the update was reported as successful
+     * @return null after success, otherwise the reason of the failure
      */
-    public boolean update(String ticker){
-        String dataJson = String.format("{\"ticker\":\"%s\"}", ticker);
-        JsonNode response = service.sendCommand("update_ticker", dataJson, 120);
-        return response.get("status").asText().equals("success");
+    public String update(String ticker){
+        JsonNode response = service.sendCommand("update_ticker", Map.of("ticker", ticker), 600);
+        return reason(response);
     }
 
+    private static String reason(JsonNode response) {
+        return response.path("status").asText().equals("success") ? null : response.path("message").asText("Unknown error");
+    }
 }

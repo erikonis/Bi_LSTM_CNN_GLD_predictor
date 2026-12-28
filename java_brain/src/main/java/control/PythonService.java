@@ -7,6 +7,7 @@ import java.io.InputStreamReader;
 import java.io.PrintWriter;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,7 +20,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Logger;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.core.json.JsonWriteFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.json.JsonMapper;
 
 import utils.Constants;
 import utils.ProjectPaths;
@@ -38,7 +41,11 @@ public class PythonService {
     private static final Logger logger = Logger.getLogger(Constants.LOG_COMMS_NAME.getValue());
     private final ScheduledExecutorService heartbeat = Executors.newSingleThreadScheduledExecutor();
     private static final ObjectMapper mapper = new ObjectMapper();
-    private boolean connected = false;
+    // Independent of the character set of the system
+    private static final ObjectMapper asciiMapper = JsonMapper.builder()
+            .configure(JsonWriteFeature.ESCAPE_NON_ASCII, true).build();
+    private volatile boolean connected = false;
+    private volatile boolean stopped = false;
 
     /**
      * Create a PythonService bound to the given Python script path.
@@ -180,70 +187,53 @@ public class PythonService {
         }
     }
 
-    /**
-     * Send a JSON-RPC style command to the Python service and wait for a
-     * JSON response. This method blocks until a response is received or
-     * the configured timeout elapses. Retries are attempted on transient
-     * failures.
-     *
-     * @param action the command/action name understood by the Python side
-     * @param dataJson the JSON-encoded payload to send as the "data" field
-     * @param timeout timeout in seconds to wait for the Python reply
-     * @return parsed JsonNode from the Python response or an error node on failure
-     */
-    public synchronized JsonNode sendCommand(String action, String dataJson, int timeout) {
-        while (!this.connected) {
-            try {
-                Thread.sleep(100);
-            } catch (InterruptedException ignored) {
-            }
-        }
+    /** @return true as soon as Python accepts commands */
+    public boolean isReady() {
+        return connected && !stopped;
+    }
 
-        int maxRetries = 3;
-        for (int i = 0; i < maxRetries; i++) {
-            try (Socket socket = new Socket("127.0.0.1", this.port);
-                    PrintWriter out = new PrintWriter(socket.getOutputStream(), true);
-                    BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()))) {
-
-                socket.setSoTimeout(timeout * 1000); // Java-side timeout: Wait 5s for Python to reply
-
-                String payload = String.format("{\"action\": \"%s\", \"data\": %s}", action, dataJson);
-                out.println(payload);
-                String rawResponse = in.readLine();
-                if (rawResponse != null) {
-                    return mapper.readTree(rawResponse);
-                } else {
-
-                    return createErrorNode("Python Process closed itself unexpectedly upon receiving the Command.");
-                }
-
-            } catch (IOException e) {
-                if (i == maxRetries - 1) {
-                    logger.severe("Final attempt failed: " + e.getMessage());
-
-                    return createErrorNode("Attempts to send command exceeded.");
-
-                } else {
-                    try {
-                        Thread.sleep(500);
-                    } catch (InterruptedException ignored) {
-                    }
-                }
-            }
-        }
-
-        return createErrorNode("Connection failed");
+    /** @return true if Python has ended or could not be started */
+    public boolean isStopped() {
+        return stopped;
     }
 
     /**
-     * Convenience overload sending a command using a default timeout of 5 seconds.
+     * Send a command to Python and wait for the response. Several commands can wait at the same time. A command is
+     * sent only once, because Python may already execute it when the response is late.
      *
-     * @param action the command/action name
-     * @param dataJson the JSON payload for the command
-     * @return response JsonNode from Python or an error node
+     * @param action  the command name understood by the Python side
+     * @param data    the content, which is written as JSON
+     * @param timeout seconds to wait for the response, or 0 to wait until it is there
+     * @return the response, or a node with the status "error"
      */
-    public JsonNode sendCommand(String action, String dataJson) {
-        return sendCommand(action, dataJson, 5);
+    public JsonNode sendCommand(String action, Object data, int timeout) {
+        while (!connected) {
+            if (stopped) {
+                return createErrorNode("The Python process is not running. The reason is in logs/python_engine.log.");
+            }
+            try {
+                Thread.sleep(100);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return createErrorNode("Interrupted.");
+            }
+        }
+        try (Socket socket = new Socket("127.0.0.1", port)) {
+            socket.setSoTimeout(timeout * 1000);
+            byte[] command = asciiMapper.writeValueAsBytes(Map.of("action", action, "data", data));
+            socket.getOutputStream().write(command);
+            byte[] response = socket.getInputStream().readAllBytes();
+            if (response.length == 0) {
+                return createErrorNode("Python closed the connection without a response.");
+            }
+            return mapper.readTree(response);
+        } catch (SocketTimeoutException e) {
+            logger.warning("No response to " + action + " within " + timeout + " seconds.");
+            return createErrorNode("No response within " + timeout + " seconds.");
+        } catch (IOException e) {
+            logger.severe("Command " + action + " failed: " + e.getMessage());
+            return createErrorNode("No connection to Python: " + e.getMessage());
+        }
     }
 
     /**
@@ -253,9 +243,12 @@ public class PythonService {
     public void stop() {
         heartbeat.shutdownNow(); // Stop the heartbeat first
         if (pythonProcess != null) {
-            sendCommand("shutdown", "{}");
+            if (isReady() && pythonProcess.isAlive()) {
+                sendCommand("shutdown", Map.of(), 5);
+            }
             pythonProcess.destroy();
         }
+        stopped = true;
     }
 
     /**

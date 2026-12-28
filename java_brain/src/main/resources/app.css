@@ -1,0 +1,46 @@
+/* The colours page, panel, ink, muted, line, accent, up and down are defined in gui.styles.Theme. */
+.root { -fx-font-size: 13px; -fx-background-color: page; -fx-focus-color: accent; -fx-faint-focus-color: transparent; }
+.label, .check-box { -fx-text-fill: ink; }
+.muted { -fx-text-fill: muted; }
+.up { -fx-text-fill: up; }
+.down { -fx-text-fill: down; }
+.panel { -fx-background-color: panel; -fx-background-radius: 6; -fx-padding: 14 16; }
+.title { -fx-font-size: 20px; -fx-font-weight: bold; }
+.heading { -fx-font-weight: bold; }
+.price { -fx-font-size: 26px; -fx-font-weight: bold; }
+.number { -fx-alignment: center-right; }
+.failure { -fx-text-fill: down; }
+
+.rail { -fx-background-color: panel; -fx-padding: 16 10; }
+.brand { -fx-font-size: 15px; -fx-font-weight: bold; -fx-padding: 0 8 12 8; }
+
+.button, .toggle-button {
+    -fx-background-color: panel; -fx-text-fill: ink; -fx-border-color: line; -fx-border-radius: 4; -fx-background-radius: 4;
+    -fx-padding: 6 12; -fx-cursor: hand;
+}
+.button:hover, .toggle-button:hover { -fx-border-color: muted; }
+.button:focused, .toggle-button:focused { -fx-border-color: accent; }
+.toggle-button:selected { -fx-background-color: ink; -fx-text-fill: panel; -fx-border-color: ink; }
+.button.primary { -fx-background-color: accent; -fx-text-fill: panel; -fx-border-color: accent; -fx-font-weight: bold; }
+.rail .toggle-button { -fx-border-color: transparent; -fx-alignment: center-left; -fx-padding: 8; }
+.rail .toggle-button:selected { -fx-background-color: page; -fx-text-fill: ink; -fx-font-weight: bold; }
+.rail .toggle-button:focused { -fx-border-color: accent; }
+
+.market { -fx-background-color: transparent; -fx-border-color: transparent; -fx-padding: 6 8; }
+.market:hover { -fx-background-color: page; -fx-border-color: transparent; }
+.market.selected { -fx-background-color: page; }
+
+.text-field, .combo-box { -fx-background-color: panel; -fx-text-fill: ink; -fx-prompt-text-fill: muted; -fx-border-color: line;
+    -fx-border-radius: 4; -fx-background-radius: 4; }
+.text-field { -fx-padding: 6 8; }
+.text-field:focused, .combo-box:focused { -fx-border-color: accent; }
+.invalid { -fx-border-color: down; }
+.list-cell { -fx-text-fill: ink; -fx-background-color: panel; }
+.combo-box > .list-cell, .combo-box > .list-cell:filled:selected { -fx-background-color: transparent; }
+.combo-box-popup .list-cell:filled:hover, .combo-box-popup .list-cell:filled:selected { -fx-background-color: page; }
+.context-menu { -fx-background-color: panel; -fx-border-color: line; -fx-padding: 4 0; }
+.menu-item:focused { -fx-background-color: page; }
+.menu-item .label, .menu-item:focused .label { -fx-text-fill: ink; }
+.scroll-pane, .scroll-pane > .viewport { -fx-background-color: transparent; -fx-background: transparent; -fx-padding: 0; }
+.hyperlink { -fx-text-fill: ink; -fx-border-color: transparent; -fx-padding: 0; -fx-underline: false; }
+.hyperlink:hover, .hyperlink:focused { -fx-underline: true; }

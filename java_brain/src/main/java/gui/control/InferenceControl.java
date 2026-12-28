@@ -1,10 +1,10 @@
 package gui.control;
 
 import java.util.List;
+import java.util.Locale;
 
 import gui.data.Models;
-import static gui.styles.Constants.DEFAULT_BORDER;
-import static gui.styles.Constants.RED_BORDER;
+import gui.live.Market;
 import gui.view.MainView;
 import javafx.scene.control.TextField;
 
@@ -18,52 +18,44 @@ public class InferenceControl {
     private static boolean isUpdating = false;
 
     /**
-     * Validate that the ticker, model and OHLCV inputs are present and the
-     * numeric fields can be parsed.
+     * Mark the selectors and fields that are empty or not a positive number.
      *
-     * @param view main view containing input controls
      * @return true if all inputs are valid
      */
     public static boolean validateInputs(MainView view) {
-        boolean isValid = true;
-
-        // Validate Ticker Selector
-        if (view.tickerSelector.getValue() == null || view.tickerSelector.getValue().equals(NEUTRAL)) {
-            view.tickerSelector.setStyle(RED_BORDER.getStyle());
-            isValid = false;
-
-        } else {
-            view.tickerSelector.setStyle(DEFAULT_BORDER.getStyle());
+        boolean valid = MainView.mark(view.tickerSelector, selected(view.tickerSelector.getValue()));
+        valid &= MainView.mark(view.modelSelector, selected(view.modelSelector.getValue()));
+        for (TextField field : new TextField[] {view.fieldOpen, view.fieldHigh, view.fieldLow, view.fieldClose,
+                view.fieldVolume}) {
+            valid &= MainView.mark(field, number(field) > 0);
         }
+        return valid;
+    }
 
-        // Validate Model Selector
-        if (view.modelSelector.getValue() == null || view.modelSelector.getValue().equals(NEUTRAL)) {
-            view.modelSelector.setStyle(RED_BORDER.getStyle());
-            isValid = false;
-        } else {
-            view.modelSelector.setStyle(DEFAULT_BORDER.getStyle());
+    private static boolean selected(String value) {
+        return value != null && !value.equals(NEUTRAL);
+    }
+
+    /** The number in a field with a decimal point or comma, or NaN. */
+    public static double number(TextField field) {
+        try {
+            return Double.parseDouble(field.getText().strip().replace(',', '.'));
+        } catch (NumberFormatException e) {
+            return Double.NaN;
         }
+    }
 
-        // List of all TextFields to check
-        TextField[] fields = { view.fieldOpen, view.fieldHigh, view.fieldLow, view.fieldClose, view.fieldVolume };
+    /** Write the prices of a day into the fields. */
+    public static void enter(MainView view, Market.Candle day) {
+        view.fieldOpen.setText(text(day.open()));
+        view.fieldHigh.setText(text(day.high()));
+        view.fieldLow.setText(text(day.low()));
+        view.fieldClose.setText(text(day.close()));
+        view.fieldVolume.setText(String.valueOf((long) day.volume()));
+    }
 
-        for (TextField field : fields) {
-            if (field.getText().trim().isEmpty()) {
-                field.setStyle(RED_BORDER.getStyle());
-                isValid = false;
-            } else {
-                // Check if it's actually a valid number
-                try {
-                    Double.parseDouble(field.getText());
-                    field.setStyle(DEFAULT_BORDER.getStyle());
-                } catch (NumberFormatException e) {
-                    field.setStyle(RED_BORDER.getStyle());
-                    isValid = false;
-                }
-            }
-        }
-
-        return isValid;
+    private static String text(double price) {
+        return String.format(Locale.ROOT, "%.4f", price);
     }
 
     /**
@@ -76,6 +68,14 @@ public class InferenceControl {
         // Initial population
         resetModelList(view);
         resetTickerList(view);
+
+        // The first network is selected at the start
+        List<String> tickers = view.tickerSelector.getItems();
+        if (tickers.size() > 1) {
+            view.tickerSelector.getSelectionModel().select(1);
+            view.modelSelector.getItems().setAll(Models.tickerToModels.get(tickers.get(1)));
+            view.modelSelector.getSelectionModel().selectFirst();
+        }
 
         // 1. Model Selection Listener
         view.modelSelector.setOnAction(e -> {
