@@ -69,14 +69,8 @@ packages, which can take some minutes.
 
 **Windows:** Start `run.bat`. The package manager [uv](https://docs.astral.sh/uv/) is included in `bin/`.
 
-**Linux and macOS:** The included program file contains the JavaFX libraries for Windows only. It has to be built on
-your system first, which was not tested. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and
-Maven, then:
-
-```bash
-mvn package
-bash launch.sh
-```
+**Linux and macOS:** The included program file contains the JavaFX libraries for Windows only, and its window does not
+open on Linux. The interface would have to be built from `java_brain/` with Maven on that system, which was not tested.
 
 **Problems:** If a Python module is missing, delete `python_engine/.venv` and start again. If the application does not
 react, look for remaining `java` or `python` processes. The folder `logs/` contains `java_gui.log` for the interface,
