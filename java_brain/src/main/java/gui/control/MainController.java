@@ -1,211 +1,216 @@
 package gui.control;
 
-import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.Callable;
+import java.util.function.Consumer;
+import java.util.prefs.Preferences;
+import java.util.stream.Collectors;
 
 import control.PythonComms;
 import gui.data.Models;
-import static gui.styles.Constants.DEFAULT_BORDER;
+import gui.live.LiveController;
+import gui.live.Market;
+import gui.styles.Theme;
 import gui.view.MainView;
+import javafx.animation.Animation;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
+import javafx.application.HostServices;
 import javafx.application.Platform;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonType;
-import javafx.scene.control.TextField;
+import javafx.scene.control.Label;
+import javafx.util.Duration;
 
-/**
- * MainController wires the `MainView` UI to application actions. It
- * handles navigation, validation, prediction requests and coordinating
- * other controllers (Management, Inference, Train).
- */
+/** Connects the controls of the window with the Python engine. */
 public class MainController {
-    private MainView view;
-    private PythonComms pythonComms;
+    private final MainView view;
+    private final PythonComms python;
+    private final Preferences stored = Preferences.userNodeForPackage(MainController.class);
+    private Theme theme = Theme.valueOf(stored.get("theme", Theme.LIGHT.name()));
 
-    /**
-     * Create a controller for the provided view and Python communication bridge.
-     *
-     * @param view main UI view
-     * @param pythonComms bridge to the Python engine
-     */
-    public MainController(MainView view, PythonComms pythonComms) {
+    public MainController(MainView view, PythonComms python, HostServices browser) {
         this.view = view;
-        this.pythonComms = pythonComms;
+        this.python = python;
+        new LiveController(view.live, view.marketList, python, browser);
+        InferenceControl.initDynamicSelectors(view);
         ManagementControl.initSelectors(view);
         TrainController.init(view);
-        initHandlers();
+
+        view.setTheme(theme);
+        view.btnTheme.setOnAction(e -> {
+            theme = theme == Theme.LIGHT ? Theme.DARK : Theme.LIGHT;
+            stored.put("theme", theme.name());
+            view.setTheme(theme);
+        });
+        view.btnPredict.setOnAction(e -> predict());
+        view.btnFill.setOnAction(e -> fill());
+        view.btnModelDel.setOnAction(e -> delete());
+        view.btnTickerUpdate.setOnAction(e -> update());
+        view.btnStartTrain.setOnAction(e -> train());
+        fill();
+
+        Timeline state = new Timeline(new KeyFrame(Duration.seconds(1), e -> view.engineState.setText(
+                python.isStopped() ? "The engine has stopped. The reason is in the folder logs."
+                        : python.isReady() ? "" : "Starting the engine...")));
+        state.setCycleCount(Animation.INDEFINITE);
+        state.play();
     }
 
-    private void initHandlers() {
-        // Navigation
-        view.itemInfer.setOnAction(e -> view.showInfer());
-        view.itemTrain.setOnAction(e -> view.showTrain());
-        view.itemManagement.setOnAction(e -> view.showManagement());
-        InferenceControl.initDynamicSelectors(view);
-        fieldsTypeStyleHandle();
-        // Prediction Logic
-        view.btnPredict.setOnAction(e -> handlePrediction());
-        view.btnModelDel.setOnAction(e -> handleDelete(view));
-        view.btnTickerUpdate.setOnAction(e -> handleUpdate());
-        view.btnStartTrain.setOnAction(e -> handleTraining());
-    }
-
-    /**
-     * Handle a model deletion request initiated from the management pane.
-     * The method validates selection, removes the model from the UI
-     * registry and forwards the delete command to Python.
-     *
-     * @param view reference to the main view (used for selection widgets)
-     */
-    public void handleDelete(MainView view) {
-        String selectedModel = view.managementModelSelector.getValue();
-        if (ManagementControl.validateDel(view)) {
-            Models.deleteModel(selectedModel);
-            refreshModels();
-            pythonComms.deleteModel(selectedModel);
-        }
-        //showError("Partially implemented", "This feature is not fully implemented yet. For now the model is just deleted from the application's memory, but not physically.");
-    }
-
-    /**
-     * Trigger an update operation for the selected ticker. Delegates to
-     * Python and shows an error dialog on failure.
-     */
-    public void handleUpdate() {
-        //showError("Not Implemented", "Ticker update functionality is not yet implemented.");
-        String selectedTicker = this.view.managementTickerSelector.getValue();
-        if (ManagementControl.validateUpdate(this.view)) {
-            if(!pythonComms.update(selectedTicker)){
-                showError("Update Failed", "Failed to update ticker data. Check logs for details.");
+    /** Run a task beside the window. Its result or the reason of its failure is shown in the window. */
+    private static <T> void run(Callable<T> task, Consumer<T> done, Consumer<String> failed) {
+        Thread thread = new Thread(() -> {
+            try {
+                T result = task.call();
+                Platform.runLater(() -> done.accept(result));
+            } catch (Exception e) {
+                Platform.runLater(() -> failed.accept(e.getMessage()));
             }
+        }, "task");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    private static void show(Label label, String text, boolean failure) {
+        label.setText(text);
+        label.getStyleClass().remove("failure");
+        if (failure) {
+            label.getStyleClass().add("failure");
         }
     }
 
-    /**
-     * Refresh model selectors across the UI after model list changes.
-     */
-    public void refreshModels(){
+    /** Enter the prices of the last day of the selected market. */
+    private void fill() {
+        String ticker = view.tickerSelector.getValue();
+        if (!MainView.mark(view.tickerSelector, ticker != null && !ticker.isEmpty())) {
+            return;
+        }
+        view.btnFill.setDisable(true);
+        show(view.dayInfo, "Loading...", false);
+        run(() -> {
+            var response = python.ask("live", java.util.Map.of("symbol", ticker));
+            if (!response.path("status").asText().equals("success")) {
+                throw new IllegalStateException(response.path("message").asText());
+            }
+            return Market.read(response);
+        }, market -> {
+            view.btnFill.setDisable(false);
+            Market.Candle day = market.daily().get(market.daily().size() - 1);
+            InferenceControl.enter(view, day);
+            show(view.dayInfo, "Prices of " + day.time() + (market.running() ? ", still trading. The close is the current price."
+                    : "."), false);
+        }, reason -> {
+            view.btnFill.setDisable(false);
+            show(view.dayInfo, reason, true);
+        });
+    }
+
+    private void predict() {
+        show(view.output, "", false);
+        if (!InferenceControl.validateInputs(view)) {
+            return;
+        }
+        String ticker = view.tickerSelector.getValue(), model = view.modelSelector.getValue();
+        double open = InferenceControl.number(view.fieldOpen), high = InferenceControl.number(view.fieldHigh);
+        double low = InferenceControl.number(view.fieldLow), close = InferenceControl.number(view.fieldClose);
+        long volume = (long) InferenceControl.number(view.fieldVolume);
+        view.btnPredict.setDisable(true);
+        view.btnPredict.setText("Reading the news and calculating...");
+        Runnable end = () -> {
+            view.btnPredict.setDisable(false);
+            view.btnPredict.setText("Forecast");
+        };
+        run(() -> python.getPrediction(ticker, model, open, high, low, close, volume), prices -> {
+            end.run();
+            String expected = prices.stream().map(Market::format).collect(Collectors.joining(", "));
+            show(view.output, prices.size() == 1 ? String.format("Next close %s  (%+.2f%%)", expected,
+                    (prices.get(0) / close - 1) * 100) : expected, false);
+        }, reason -> {
+            end.run();
+            show(view.dayInfo, reason, true);
+        });
+    }
+
+    private void delete() {
+        String model = view.managementModelSelector.getValue();
+        if (!MainView.mark(view.managementModelSelector, model != null)
+                || !confirmed("Delete the network " + model + "?")) {
+            return;
+        }
+        run(() -> Optional.ofNullable(python.deleteModel(model)), failure -> {
+            if (failure.isEmpty()) {
+                Models.deleteModel(model);
+                refreshModels();
+            }
+            show(view.managementState, failure.orElse("Deleted " + model + "."), failure.isPresent());
+        }, reason -> show(view.managementState, reason, true));
+    }
+
+    private void update() {
+        String ticker = view.managementTickerSelector.getValue();
+        if (!MainView.mark(view.managementTickerSelector, ticker != null)) {
+            return;
+        }
+        view.btnTickerUpdate.setDisable(true);
+        show(view.managementState, "Loading the prices and reading the news...", false);
+        run(() -> Optional.ofNullable(python.update(ticker)), failure -> {
+            view.btnTickerUpdate.setDisable(false);
+            show(view.managementState, failure.orElse("The dataset of " + ticker + " is up to date."),
+                    failure.isPresent());
+        }, reason -> {
+            view.btnTickerUpdate.setDisable(false);
+            show(view.managementState, reason, true);
+        });
+    }
+
+    private void train() {
+        if (!TrainController.validate(view)) {
+            return;
+        }
+        var settings = TrainController.collectTrainingParams(view);
+        view.btnStartTrain.setDisable(true);
+        String running = "The training runs. The other pages stay usable.";
+        show(view.trainState, running, false);
+        Timeline progress = new Timeline(new KeyFrame(Duration.seconds(3), e -> run(
+                () -> python.ask("progress", settings).path("progress").asText(), text -> {
+                    if (view.btnStartTrain.isDisabled() && !text.isEmpty()) {
+                        show(view.trainState, running + "\n" + text, false);
+                    }
+                }, reason -> { })));
+        progress.setCycleCount(Animation.INDEFINITE);
+        progress.play();
+        run(() -> Optional.ofNullable(python.train(settings)), failure -> {
+            progress.stop();
+            view.btnStartTrain.setDisable(false);
+            if (failure.isEmpty()) {
+                Models.initialize();
+                refreshModels();
+            }
+            show(view.trainState, failure.orElse("Trained " + settings.get("name")
+                    + ". It is available on the page Stored networks, and its evaluation in data/models."),
+                    failure.isPresent());
+        }, reason -> {
+            progress.stop();
+            view.btnStartTrain.setDisable(false);
+            show(view.trainState, reason, true);
+        });
+    }
+
+    /** Ask before a training or an update is interrupted. */
+    public boolean mayClose() {
+        return !view.btnStartTrain.isDisabled() && !view.btnTickerUpdate.isDisabled()
+                || confirmed("A training or an update is still running. Close anyway and lose it?");
+    }
+
+    private void refreshModels() {
         InferenceControl.refreshSelectors(view);
         ManagementControl.initSelectors(view);
     }
 
-    private void fieldsTypeStyleHandle() {
-        TextField[] fields = { view.fieldOpen, view.fieldHigh, view.fieldLow, view.fieldClose, view.fieldVolume };
-        for (TextField field : fields) {
-            field.textProperty().addListener((obs, oldVal, newVal) -> {
-                if (!newVal.isEmpty()) {
-                    field.setStyle(DEFAULT_BORDER.getStyle());
-                }
-            });
-        }
-
-        view.tickerSelector.valueProperty().addListener((obs, oldVal, newVal) -> {
-            if (newVal != null)
-                view.tickerSelector.setStyle(DEFAULT_BORDER.getStyle());
-        });
-
-        view.modelSelector.valueProperty().addListener((obs, oldVal, newVal) -> {
-            if (newVal != null)
-                view.modelSelector.setStyle(DEFAULT_BORDER.getStyle());
-        });
-
-         view.managementModelSelector.valueProperty().addListener((obs, oldVal, newVal) -> {
-            if (newVal != null)
-                view.managementModelSelector.setStyle(DEFAULT_BORDER.getStyle());
-        });
-
-         view.managementTickerSelector.valueProperty().addListener((obs, oldVal, newVal) -> {
-            if (newVal != null)
-                view.managementTickerSelector.setStyle(DEFAULT_BORDER.getStyle());
-        });
-    }
-
-    private void handlePrediction() {
-        view.fieldOutput.setText("");
-        if (!InferenceControl.validateInputs(view)) {
-            return;
-        }
-
-        view.fieldOutput.setText("Predicting...");
-        view.btnPredict.setDisable(true);
-
-        // Run in a thread so the UI doesn't freeze
-        new Thread(() -> {
-            try {
-
-                String ticker = view.tickerSelector.getValue();
-                String model = view.modelSelector.getValue();
-                float o = Float.parseFloat(view.fieldOpen.getText());
-                float h = Float.parseFloat(view.fieldHigh.getText());
-                float l = Float.parseFloat(view.fieldLow.getText());
-                float c = Float.parseFloat(view.fieldClose.getText());
-                long v = Long.parseLong(view.fieldVolume.getText());
-
-                ArrayList<Float> response = pythonComms.getPrediction(ticker, model, o, h, l, c, v);
-                Platform.runLater(() -> {
-                    if (response != null && !response.isEmpty()) {
-                        String str = "";
-                        for (int i = 0; i < response.size(); i++) {
-                            if (i == 0) {
-                                str += String.format("%.2f", response.get(i));
-                                continue;
-                            }
-                            str += ", " + String.format("%.2f", response.get(i));
-                            // Round to 4 decimal places
-                            // response.set(i, Math.round(response.get(i) * 10000.0f) / 10000.0f);
-                        }
-
-                        view.fieldOutput.setText(str);
-                    } else {
-                        showError("Prediction Failed",
-                                "No prediction received from Python. Check logs for details.");
-                        view.fieldOutput.setText("Error");
-                    }
-                });
-
-            } catch (Exception ex) {
-                Platform.runLater(() -> {
-                    showError("Connection Error", ex.getMessage());
-                    view.fieldOutput.setText("");
-                });
-            } finally {
-                Platform.runLater(() -> {
-                    view.btnPredict.setDisable(false);
-                });
-            }
-        }).start();
-    }
-
-    private void handleTraining() {
-        TrainController.handle(view, pythonComms);
-        refreshModels();
-    }
-
-    /**
-     * Display a blocking error dialog to the user.
-     *
-     * @param title dialog title
-     * @param message dialog message body
-     */
-    public void showError(String title, String message) {
-        Alert alert = new Alert(Alert.AlertType.ERROR);
-        alert.setTitle(title);
+    private static boolean confirmed(String question) {
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION, question);
         alert.setHeaderText(null);
-        alert.setContentText(message);
-        alert.showAndWait();
-    }
-
-    /**
-     * Show a confirmation dialog and return whether the user accepted.
-     *
-     * @param title dialog title
-     * @param message dialog message
-     * @return true if the user confirmed, false otherwise
-     */
-    public boolean showConfirmation(String title, String message) {
-        Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
-        alert.setTitle(title);
-        alert.setContentText(message);
-        Optional<ButtonType> result = alert.showAndWait();
-        return result.isPresent() && result.get() == ButtonType.OK;
+        return alert.showAndWait().filter(button -> button == ButtonType.OK).isPresent();
     }
 }

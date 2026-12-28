@@ -8,10 +8,16 @@ import yfinance as yf
 import pandas as pd
 import trafilatura
 import numpy as np
-from src.python_engine.fetch_data.News.finBERT_process import get_article_score
 from datetime import date, datetime, timedelta, timezone
 from dataclasses import dataclass
 from typing import List
+
+
+def get_article_score(text: str) -> float:
+    """Sentiment of a text. The language model is loaded with the first text, because it needs seconds and 440 MB."""
+    from src.python_engine.fetch_data.News import finBERT_process
+
+    return finBERT_process.get_article_score(text)
 
 
 @dataclass

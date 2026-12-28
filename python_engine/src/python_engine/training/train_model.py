@@ -128,9 +128,10 @@ def setup_logger(filename: str):
         level=logging.INFO,
         format="%(asctime)s - %(message)s",
         handlers=[
-            logging.FileHandler(filename),
+            logging.FileHandler(filename, mode="w", encoding="utf-8"),
             logging.StreamHandler(),  # Still prints to console
         ],
+        force=True,  # otherwise a second training would write into the log of the first
     )
     return logging.getLogger()
 

@@ -11,3 +11,4 @@ venv/
 *.code-workspace
 target/
 target-unix/
+live_model/prices/
