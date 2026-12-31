@@ -18,7 +18,7 @@ that the price stays the same.**
 As submitted, the network is worse than the unchanged price in all 20 trainings. After the correction of an error in the
 training, it is neither better nor worse (Diebold-Mariano test).
 
-A [comparison in the browser](https://erikonis.github.io/projects/gold-price-forecast/#follow-up-forecast-of-the-range) lets
+A [comparison in the browser](https://ekadisa.com/projects/gold-price-forecast/#follow-up-forecast-of-the-range) lets
 you forecast the direction yourself, next to the range that a later network of this project expects.
 
 The simulated profit depends strongly on the random seed. For 2021, the Sharpe ratio lies between -2.37 and 1.54 in 20
@@ -29,7 +29,7 @@ The project was submitted in January 2026 as Bachelor Semester Project at the Un
 above is a follow-up of December 2026. Its method, corrections and full results are in
 [`follow_up/`](follow_up/README.md).
 
-[Project page](https://erikonis.github.io/projects/gold-price-forecast/)
+[Project page](https://ekadisa.com/projects/gold-price-forecast/)
 
 ## Method
 
